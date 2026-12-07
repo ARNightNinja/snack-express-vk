@@ -3,6 +3,38 @@
     const launch = new URLSearchParams(location.search);
     const inVk = bridge && launch.get('vk_app_id') === '54950721' &&
         (window.parent !== window || bridge.isWebView());
+    const mobileVk = inVk && (bridge.isWebView() || (launch.get('vk_platform') || '').startsWith('mobile_'));
+    // Mobile placement uses VK's controls over the game window.
+    const overlayHeight = mobileVk ? 56 : 0;
+    let vkInsets;
+    let safeArea;
+
+    const insetProbe = document.createElement('div');
+    insetProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;' +
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) ' +
+        'env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    document.body.appendChild(insetProbe);
+
+    function updateSafeArea() {
+        const css = getComputedStyle(insetProbe);
+        const width = Math.max(1, innerWidth);
+        const height = Math.max(1, innerHeight);
+        function inset(edge, padding) {
+            let host = vkInsets?.[edge];
+            // VK can report the software keyboard height as the bottom inset.
+            if (!Number.isFinite(host) || (edge === 'bottom' && host > 150)) host = 0;
+            return Math.max(0, host, parseFloat(padding) || 0);
+        }
+        safeArea = JSON.stringify([
+            Math.min(.25, inset('left', css.paddingLeft) / width),
+            Math.min(.25, inset('right', css.paddingRight) / width),
+            Math.min(.25, inset('bottom', css.paddingBottom) / height),
+            Math.min(.35, (inset('top', css.paddingTop) + overlayHeight) / height),
+        ]);
+    }
+
+    window.addEventListener('resize', updateSafeArea);
+    updateSafeArea();
 
     let status = inVk ? 'pending' : 'unavailable';
     let ready = false;
@@ -52,6 +84,7 @@
     let initialized = false;
     window.snackVk = {
         language: inVk ? launch.get('vk_language') : null,
+        safeArea: () => safeArea,
         status: () => status,
         ready() {
             ready = true;
@@ -70,9 +103,23 @@
         },
     };
     if (inVk) {
+        bridge.subscribe(({detail}) => {
+            if ((detail.type === 'VKWebAppUpdateConfig' || detail.type === 'VKWebAppUpdateInsets') && detail.data?.insets) {
+                vkInsets = detail.data.insets;
+                updateSafeArea();
+            }
+        });
         void send('VKWebAppInit').then(response => {
             initialized = response?.result === true;
             status = initialized && bridge.supports('VKWebAppShowNativeAds') ? 'available' : 'unavailable';
+            if (initialized && mobileVk && !vkInsets) {
+                void send('VKWebAppGetConfig').then(config => {
+                    if (!vkInsets && config?.insets) {
+                        vkInsets = config.insets;
+                        updateSafeArea();
+                    }
+                });
+            }
             void showBanner();
         });
     }
