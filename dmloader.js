@@ -1128,7 +1128,7 @@ var Module = {
         if (!highDPI) return 1;
         var ratio = window.devicePixelRatio || 1;
         var minRatio = 0.0;
-        var maxRatio = 0.0;
+        var maxRatio = 1.5;
         if (minRatio > 0) ratio = Math.max(ratio, minRatio);
         if (maxRatio > 0) ratio = Math.min(ratio, maxRatio);
         return ratio;

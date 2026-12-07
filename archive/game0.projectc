@@ -205,7 +205,7 @@ show_made_with_defold = 0
 show_console_banner = 1
 scale_mode = stretch
 min_pixel_ratio = 0
-max_pixel_ratio = 0
+max_pixel_ratio = 1.5
 transparent_graphics_context = 0
 
 [particle_fx]
