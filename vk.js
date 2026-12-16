@@ -173,16 +173,16 @@
             }
         }
 
-        function select(validRemote, validLocal) {
+        function select(validRemote, validLocal, remotePlayed, localPlayed) {
             writable = remote === null || !!remote && validRemote;
             if (local && !validLocal) mirror = false;
             const cloud = validRemote ? remote : null;
             const confirmed = cloud ? JSON.stringify(cloud) : '';
-            // A healthy mirror never outranks VK. Recover pending local changes
-            // only against their baseline or when they are the more recent edit.
+            // A sound-only checkpoint must not replace actual gameplay. If
+            // both games have progress, use VK unless recovering offline edits.
             const unsent = validLocal && base != null && JSON.stringify(local) !== base;
-            const useLocal = validLocal && (!cloud || (unsent &&
-                (base === confirmed || local.at > cloud.at)));
+            const useLocal = validLocal && (!cloud || (remotePlayed !== localPlayed
+                ? localPlayed : unsent && (base === confirmed || local.at > cloud.at)));
             current = useLocal ? local : cloud;
             if (writable) base = confirmed;
             dirty = !!current && JSON.stringify(current) !== base;
@@ -203,7 +203,7 @@
         function state() {
             if (!writable || failures) return mirror ? 'local' : 'protected';
             if (dirty) return 'saving';
-            return current ? 'synced' : '';
+            return current ? 'synced' : 'connected';
         }
 
         document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); });
