@@ -81,8 +81,142 @@
         adResult = format === 'reward' && response?.result === true ? 'earned' : 'closed';
     }
 
+    // One whole Defold checkpoint per VK account. Only Defold can validate or
+    // upgrade its contents. Keep the last confirmed value alongside offline edits.
+    function checkpointStore() {
+        const key = 'snackexpress_progress';
+        const user = launch.get('vk_user_id');
+        const legacy = 'snackexpress.progress';
+        const scope = /^[1-9]\d*$/.test(user) ? legacy + '.vk.' + user : null;
+        let pending = true, writable = false, mirror = false;
+        let remote, local, base, current, dirty = false;
+        let saving = false, timer, failures = 0;
+
+        function parse(raw) {
+            if (raw === '') return null;
+            try {
+                const item = JSON.parse(raw);
+                if (item.v === 1 && Number.isSafeInteger(item.at) && item.at >= 0 &&
+                    typeof item.data === 'string' && item.data.length) return item;
+            } catch {}
+            return undefined; // Corrupt or from a newer build.
+        }
+
+        function loadMirror() {
+            if (!scope) return;
+            try {
+                const raw = localStorage.getItem(scope);
+                if (raw !== null) {
+                    const record = JSON.parse(raw);
+                    if (typeof record.current !== 'string' ||
+                        (record.base !== null && (typeof record.base !== 'string' || parse(record.base) === undefined))) return;
+                    local = parse(record.current);
+                    if (!local) return;
+                    base = record.base;
+                } else {
+                    // Claim the previous browser-only save once. Leave the original intact.
+                    const old = localStorage.getItem(legacy);
+                    if (old && !localStorage.getItem(legacy + '.owner')) {
+                        localStorage.setItem(legacy + '.owner', user);
+                    }
+                    if (old && localStorage.getItem(legacy + '.owner') === user) {
+                        local = {v:1, at:0, data:old};
+                    }
+                    // No confirmed baseline yet. An offline first launch must
+                    // never supersede an existing VK game on the next launch.
+                    base = null;
+                }
+                mirror = true;
+            } catch {}
+        }
+
+        async function restore(initialized) {
+            try {
+                loadMirror();
+                if (!initialized) return;
+                const response = await send('VKWebAppStorageGet', {keys:[key]}, 4000);
+                const rows = response?.keys;
+                if (Array.isArray(rows) && rows.length === 1 && rows[0]?.key === key &&
+                    typeof rows[0].value === 'string') remote = parse(rows[0].value);
+            } finally {
+                pending = false;
+            }
+        }
+
+        function persist() {
+            if (!mirror || !current) return;
+            try {
+                localStorage.setItem(scope, JSON.stringify({current:JSON.stringify(current), base}));
+            } catch { mirror = false; }
+        }
+
+        function schedule(delay) {
+            if (!timer && dirty && writable && !saving) timer = setTimeout(flush, delay);
+        }
+
+        async function flush() {
+            clearTimeout(timer);
+            timer = undefined;
+            if (!dirty || !writable || saving) return;
+            saving = true;
+            const value = JSON.stringify(current);
+            const response = await send('VKWebAppStorageSet', {key, value}, 6000);
+            saving = false;
+            if (response?.result === true) {
+                base = value;
+                dirty = JSON.stringify(current) !== value;
+                failures = 0;
+                persist();
+                schedule(600);
+            } else if (++failures <= 3) {
+                schedule(2000 * 2 ** (failures - 1));
+            }
+        }
+
+        function select(validRemote, validLocal) {
+            writable = remote === null || !!remote && validRemote;
+            if (local && !validLocal) mirror = false;
+            const cloud = validRemote ? remote : null;
+            const confirmed = cloud ? JSON.stringify(cloud) : '';
+            // A healthy mirror never outranks VK. Recover pending local changes
+            // only against their baseline or when they are the more recent edit.
+            const unsent = validLocal && base != null && JSON.stringify(local) !== base;
+            const useLocal = validLocal && (!cloud || (unsent &&
+                (base === confirmed || local.at > cloud.at)));
+            current = useLocal ? local : cloud;
+            if (writable) base = confirmed;
+            dirty = !!current && JSON.stringify(current) !== base;
+            persist();
+            if (dirty) void flush();
+            if (current) return useLocal ? 'local' : 'remote';
+            return (remote || local || (!mirror && !writable)) ? 'protected' : 'empty';
+        }
+
+        function save(data) {
+            if (current?.data === data) return;
+            current = {v:1, at:Date.now(), data};
+            dirty = true;
+            persist();
+            schedule(600);
+        }
+
+        function state() {
+            if (!writable || failures) return mirror ? 'local' : 'protected';
+            if (dirty) return 'saving';
+            return current ? 'synced' : '';
+        }
+
+        document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); });
+        window.addEventListener('pagehide', flush);
+        return {restore, pending:() => pending, read:() => JSON.stringify({
+            remote:remote?.data, local_save:local?.data,
+        }), select, save, flush, state};
+    }
+
+    const progress = inVk ? checkpointStore() : null;
     let initialized = false;
     window.snackVk = {
+        progress,
         language: inVk ? launch.get('vk_language') : null,
         safeArea: () => safeArea,
         status: () => status,
@@ -111,6 +245,7 @@
         });
         void send('VKWebAppInit').then(response => {
             initialized = response?.result === true;
+            void progress.restore(initialized);
             status = initialized && bridge.supports('VKWebAppShowNativeAds') ? 'available' : 'unavailable';
             if (initialized && mobileVk && !vkInsets) {
                 void send('VKWebAppGetConfig').then(config => {
