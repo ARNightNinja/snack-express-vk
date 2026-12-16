@@ -8,7 +8,7 @@
 	<meta name="mobile-web-app-capable" content="yes">
 	<!-- The above 5 meta tags *must* come first in the head; any other head content must come *after* these tags -->
 
-	<link rel="preload" as="fetch" crossorigin href="archive/archive_files.json">
+	<link rel="preload" as="fetch" crossorigin href="archive/archive_files.json?v=841171E029C4564C">
 
 
 	<link rel="preload" as="fetch" crossorigin href="SnackExpress_wasm.js">
@@ -159,12 +159,19 @@
 		}
 	</script>
 	<script src="vk-bridge.js"></script>
-	<script src="vk.js"></script>
+	<script src="vk.js?v=87E3B25854030B9A"></script>
 	<script id='engine-loader' type='text/javascript' src="dmloader.js"></script>
 	<script id='engine-setup' type='text/javascript'>
 		// From here you can configure game startup parameters via the CUSTOM_PARAMETERS object,
 		// override ProgressView to create your own loader. See dmloader.js for more details.
 	</script>
+	<script>
+    const locateArchive = CUSTOM_PARAMETERS.archive_location_filter;
+    CUSTOM_PARAMETERS.archive_location_filter = (path, attempt) => {
+        const url = locateArchive(path, attempt);
+        return url + (url.includes('?') ? '&' : '?') + 'v=841171E029C4564C';
+    };
+</script>
 	<script id='engine-start' type='text/javascript'>
 		var runningFromFileWarning = document.getElementById("running-from-file-warning");
 		if (window.location.href.startsWith("file://")) {
