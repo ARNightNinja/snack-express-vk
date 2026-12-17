@@ -8,7 +8,7 @@
 	<meta name="mobile-web-app-capable" content="yes">
 	<!-- The above 5 meta tags *must* come first in the head; any other head content must come *after* these tags -->
 
-	<link rel="preload" as="fetch" crossorigin href="archive/archive_files.json?v=EAC9E52437A0C605">
+	<link rel="preload" as="fetch" crossorigin href="archive/archive_files.json?v=E94232C777204992">
 
 
 	<link rel="preload" as="fetch" crossorigin href="SnackExpress_wasm.js">
@@ -169,7 +169,7 @@
     const locateArchive = CUSTOM_PARAMETERS.archive_location_filter;
     CUSTOM_PARAMETERS.archive_location_filter = (path, attempt) => {
         const url = locateArchive(path, attempt);
-        return url + (url.includes('?') ? '&' : '?') + 'v=EAC9E52437A0C605';
+        return url + (url.includes('?') ? '&' : '?') + 'v=E94232C777204992';
     };
 </script>
 	<script id='engine-start' type='text/javascript'>
