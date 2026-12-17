@@ -215,11 +215,23 @@
 
     const progress = inVk ? checkpointStore() : null;
     let initialized = false;
+    let sharing = false;
     window.snackVk = {
         progress,
         language: inVk ? launch.get('vk_language') : null,
         safeArea: () => safeArea,
         status: () => status,
+        canShare: () => initialized && bridge.supports('VKWebAppShare'),
+        async share() {
+            if (sharing || adResult === 'pending' || !this.canShare()) return;
+            sharing = true;
+            try {
+                // Never share the signed launch URL or the player's VK parameters.
+                await send('VKWebAppShare', {link:'https://vk.ru/app54950721'}, 60000);
+            } finally {
+                sharing = false;
+            }
+        },
         ready() {
             ready = true;
             void showBanner();
